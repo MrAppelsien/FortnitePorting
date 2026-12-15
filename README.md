@@ -1,5 +1,5 @@
 > [!NOTE]
-> This fork builds `FortnitePorting.Cli`, a command line tool for Fortnite Porting: it lists and exports outfits without the GUI, from scripts or from an MCP client (see [Command Line](#command-line)). This fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases) hold only that tool, rebuilt every week on the latest Fortnite Porting. For the app itself, go to [h4lfheart/FortnitePorting](https://github.com/h4lfheart/FortnitePorting/releases/latest). To build the tool yourself, clone this fork and follow [Building from Source](#building-from-source).
+> This fork builds `FortnitePorting.Cli`, a command line tool for Fortnite Porting: it lists and exports outfits without the GUI, from scripts (see [Command Line](#command-line)) or as an MCP server for AI assistants (see [MCP Server](#mcp-server)). This fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases) hold only that tool, rebuilt every week on the latest Fortnite Porting. For the app itself, go to [h4lfheart/FortnitePorting](https://github.com/h4lfheart/FortnitePorting/releases/latest). To build the tool yourself, clone this fork and follow [Building from Source](#building-from-source).
 
 <div align="center">
 
@@ -62,7 +62,26 @@ FortnitePorting.Cli export Character_PlantStand --json korra.json
 
 `list outfits` prints each outfit's id, name and styles as `Channel=Style`. `export` exports one outfit per run, with the styles given (the first of each channel otherwise), to `Blender`, `Unreal` or `AssetsFolder`; `--json` writes the data the plugin would get to a file instead.
 
-`mcp` serves `list_outfits` and `export_outfit` to an MCP client over stdio, with the game files loaded once for all calls:
+### MCP Server
+
+`FortnitePorting.Cli` is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude Code, Codex, Gemini CLI or opencode can look up outfits and export them for you, e.g. "export Korra's second progressive style to Blender".
+
+Start it and leave its window open (any free port works):
+
+```sh
+FortnitePorting.Cli mcp --port 24680
+```
+
+It loads the game files right away and serves them at `http://localhost:24680/mcp` until you press Ctrl+C. Only programs on your PC can reach it, and web pages can't. Point your assistant at it once:
+
+| Assistant | Command |
+| --- | --- |
+| Claude Code | `claude mcp add --transport http fortnite-porting http://localhost:24680/mcp` |
+| Codex | `codex mcp add fortnite-porting --url http://localhost:24680/mcp` |
+| Gemini CLI | `gemini mcp add --transport http fortnite-porting http://localhost:24680/mcp` |
+| opencode | `opencode mcp add fortnite-porting --url http://localhost:24680/mcp` |
+
+Without `--port`, `mcp` talks over stdin and stdout instead, so the assistant starts it whenever it needs it (and loads the game files again each time), e.g. `claude mcp add fortnite-porting -- C:\Tools\FortnitePorting.Cli.exe mcp`; `codex mcp add` and `opencode mcp add` take the same `-- <command>`. Clients configured in JSON take:
 
 ```json
 {
@@ -71,6 +90,15 @@ FortnitePorting.Cli export Character_PlantStand --json korra.json
   }
 }
 ```
+
+`--settings <file>` uses another settings file and `--verbose` logs more, in both modes. The server offers two tools:
+
+| Tool | Arguments | Does |
+| --- | --- | --- |
+| `list_outfits` | `search` (optional) | Lists each outfit's id, name and styles as `Channel=Style` |
+| `export_outfit` | `id`; `styles` (optional, e.g. `["Progressive=Stage2"]`); `to`: `Blender` (default), `Unreal` or `AssetsFolder` | Exports the outfit and says where it went |
+
+Exports run one at a time. To export to Blender or Unreal, it must be running with the Fortnite Porting plugin.
 
 ---
 

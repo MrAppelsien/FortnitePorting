@@ -1,18 +1,18 @@
 using System.ComponentModel;
+using System.Net;
+using System.Text.Json;
 using FortnitePorting.Models;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Serilog;
 
 namespace FortnitePorting.Cli;
 
 internal static class Mcp
 {
-    public static async Task RunAsync(CliSettings settings, CancellationToken cancellationToken)
+    public static async Task RunAsync(CliSettings settings, int? port, CancellationToken cancellationToken)
     {
-        // stdout carries the protocol
-        Console.SetOut(Console.Error);
-
         var files = new Lazy<Task<GameFiles>>(() => GameFiles.LoadAsync(settings));
         using var exporting = new SemaphoreSlim(1, 1);
 
@@ -46,15 +46,99 @@ internal static class Mcp
             ]
         };
 
-        await using var server = McpServer.Create(new StdioServerTransport("FortnitePorting"), options);
         try
         {
-            await server.RunAsync(cancellationToken);
+            if (port is null)
+            {
+                // stdout carries the protocol
+                Console.SetOut(Console.Error);
+                await using var server = McpServer.Create(new StdioServerTransport("FortnitePorting"), options);
+                await server.RunAsync(cancellationToken);
+            }
+            else
+            {
+                _ = Task.Run(() => files.Value);
+                await ServeHttpAsync(port.Value, options, cancellationToken);
+            }
         }
         finally
         {
             if (files is { IsValueCreated: true, Value.IsCompletedSuccessfully: true })
                 files.Value.Result.Dispose();
+        }
+    }
+
+    private static async Task ServeHttpAsync(int port, McpServerOptions options, CancellationToken cancellationToken)
+    {
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Start();
+        await using var stop = cancellationToken.Register(listener.Stop);
+        Console.WriteLine($"Serving MCP at http://localhost:{port}/mcp, Ctrl+C stops it");
+        while (true)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await listener.GetContextAsync();
+            }
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _ = HandleAsync(context, options, cancellationToken);
+        }
+    }
+
+    // ponytail: stateless Streamable HTTP, so no server-to-client notifications; sessions if a tool ever needs them
+    private static async Task HandleAsync(HttpListenerContext context, McpServerOptions options, CancellationToken cancellationToken)
+    {
+        using var response = context.Response;
+        try
+        {
+            if (context.Request.HttpMethod != "POST")
+            {
+                response.StatusCode = (int) HttpStatusCode.MethodNotAllowed;
+                response.AddHeader("Allow", "POST");
+                return;
+            }
+
+            // only browsers send an Origin: keep web pages away from the tools
+            if (context.Request.Headers["Origin"] is not null)
+            {
+                response.StatusCode = (int) HttpStatusCode.Forbidden;
+                return;
+            }
+
+            var message = await JsonSerializer.DeserializeAsync(context.Request.InputStream, McpJsonUtilities.DefaultOptions.GetTypeInfo<JsonRpcMessage>(), cancellationToken);
+            if (message is not JsonRpcRequest)
+            {
+                response.StatusCode = (int) HttpStatusCode.Accepted;
+                return;
+            }
+
+            if (context.Request.Headers["MCP-Protocol-Version"] is { } protocolVersion)
+                (message.Context ??= new()).ProtocolVersion = protocolVersion;
+
+            await using var transport = new StreamableHttpServerTransport { Stateless = true };
+            await using var server = McpServer.Create(transport, options);
+            _ = server.RunAsync(cancellationToken);
+            response.ContentType = "text/event-stream";
+            response.AddHeader("Cache-Control", "no-cache, no-store");
+            await transport.HandlePostRequestAsync(message, response.OutputStream, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            response.StatusCode = (int) HttpStatusCode.BadRequest;
+        }
+        catch (Exception e) when (e is HttpListenerException or OperationCanceledException)
+        {
+            // the client or the server went away
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "MCP request failed");
         }
     }
 

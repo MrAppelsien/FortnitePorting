@@ -48,8 +48,9 @@ internal static class Program
             Console.WriteLine(await ExportOutfitAsync(settings, files, result.GetValue(idArgument)!, styles, location, result.GetValue(jsonOption), cancellationToken));
         }));
 
-        var mcpCommand = new Command("mcp", "Serve list outfits and export to an MCP client over stdio, loading the game files once");
-        mcpCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), () => Mcp.RunAsync(CliSettings.Load(result.GetValue(settingsOption)!), cancellationToken)));
+        var portOption = new Option<int?>("--port") { Description = "Serve over HTTP at http://localhost:<port>/mcp instead of stdio" };
+        var mcpCommand = new Command("mcp", "Serve list outfits and export to an MCP client over stdio, loading the game files once") { portOption };
+        mcpCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), () => Mcp.RunAsync(CliSettings.Load(result.GetValue(settingsOption)!), result.GetValue(portOption), cancellationToken)));
 
         var root = new RootCommand("Fortnite Porting without the GUI")
         {
