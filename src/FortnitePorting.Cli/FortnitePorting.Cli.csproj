@@ -12,6 +12,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <EmbeddedResource Include="..\..\README.md" LogicalName="README.md" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\FortnitePorting.Exporting\FortnitePorting.Exporting.csproj" />
     </ItemGroup>
 </Project>

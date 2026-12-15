@@ -66,13 +66,13 @@ FortnitePorting.Cli export Character_PlantStand --json korra.json
 
 `FortnitePorting.Cli` is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude Code, Codex, Gemini CLI or opencode can look up outfits and export them for you, e.g. "export Korra's second progressive style to Blender".
 
-Start it and leave its window open (any free port works):
+Start it and leave its window open:
 
 ```sh
-FortnitePorting.Cli mcp --port 24680
+FortnitePorting.Cli mcp
 ```
 
-It loads the game files right away and serves them at `http://localhost:24680/mcp` until you press Ctrl+C. Only programs on your PC can reach it, and web pages can't. Point your assistant at it once:
+It loads the game files right away and serves them at `http://localhost:24680/mcp` (`--port` picks another port) until you press Ctrl+C. On start it also prints the commands below. Only programs on your PC can reach it, and web pages can't. Point your assistant at it once:
 
 | Assistant | Command |
 | --- | --- |
@@ -81,12 +81,12 @@ It loads the game files right away and serves them at `http://localhost:24680/mc
 | Gemini CLI | `gemini mcp add --transport http fortnite-porting http://localhost:24680/mcp` |
 | opencode | `opencode mcp add fortnite-porting --url http://localhost:24680/mcp` |
 
-Without `--port`, `mcp` talks over stdin and stdout instead, so the assistant starts it whenever it needs it (and loads the game files again each time), e.g. `claude mcp add fortnite-porting -- C:\Tools\FortnitePorting.Cli.exe mcp`; `codex mcp add` and `opencode mcp add` take the same `-- <command>`. Clients configured in JSON take:
+With `--stdio`, `mcp` talks over stdin and stdout instead, so the assistant starts it whenever it needs it (and loads the game files again each time), e.g. `claude mcp add fortnite-porting -- C:\Tools\FortnitePorting.Cli.exe mcp --stdio`; `codex mcp add` and `opencode mcp add` take the same `-- <command>`. Clients configured in JSON take:
 
 ```json
 {
   "mcpServers": {
-    "fortnite-porting": { "command": "C:\\Tools\\FortnitePorting.Cli.exe", "args": ["mcp"] }
+    "fortnite-porting": { "command": "C:\\Tools\\FortnitePorting.Cli.exe", "args": ["mcp", "--stdio"] }
   }
 }
 ```

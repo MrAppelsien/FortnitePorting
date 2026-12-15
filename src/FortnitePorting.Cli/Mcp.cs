@@ -11,6 +11,8 @@ namespace FortnitePorting.Cli;
 
 internal static class Mcp
 {
+    public const int DefaultPort = 24680;
+
     public static async Task RunAsync(CliSettings settings, int? port, CancellationToken cancellationToken)
     {
         var files = new Lazy<Task<GameFiles>>(() => GameFiles.LoadAsync(settings));
@@ -74,7 +76,9 @@ internal static class Mcp
         listener.Prefixes.Add($"http://localhost:{port}/");
         listener.Start();
         await using var stop = cancellationToken.Register(listener.Stop);
-        Console.WriteLine($"Serving MCP at http://localhost:{port}/mcp, Ctrl+C stops it");
+        Console.WriteLine($"Serving MCP at http://localhost:{port}/mcp until Ctrl+C. Add it to your assistant with:");
+        foreach (var (assistant, command) in ReadmeClientCommands())
+            Console.WriteLine($"  {assistant,-12} {command.Replace($"localhost:{DefaultPort}", $"localhost:{port}")}");
         while (true)
         {
             HttpListenerContext context;
@@ -89,6 +93,17 @@ internal static class Mcp
 
             _ = HandleAsync(context, options, cancellationToken);
         }
+    }
+
+    // the README's table of assistants, so the two can't disagree
+    private static IEnumerable<(string Assistant, string Command)> ReadmeClientCommands()
+    {
+        using var readme = new StreamReader(typeof(Mcp).Assembly.GetManifestResourceStream("README.md")!);
+        return readme.ReadToEnd().Split('\n')
+            .Where(line => line.StartsWith('|') && line.Contains($"localhost:{DefaultPort}/mcp"))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .Select(cells => (cells[1], cells[2].Trim('`')))
+            .ToList();
     }
 
     // ponytail: stateless Streamable HTTP, so no server-to-client notifications; sessions if a tool ever needs them
