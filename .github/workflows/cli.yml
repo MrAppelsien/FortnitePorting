@@ -7,6 +7,9 @@ on:
   push:
     branches:
       - cli
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
   pull_request:
     branches:
       - cli
@@ -69,11 +72,9 @@ jobs:
 
       - name: Push Merge
         if: steps.merge.outcome == 'success' && steps.release.outputs.exists != 'true'
-        env:
-          PUSH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
         run: |
           if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-            git push "https://x-access-token:$PUSH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
+            git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
           fi
 
       - name: .NET Publish
