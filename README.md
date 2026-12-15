@@ -49,7 +49,7 @@ Download the latest release from [GitHub Releases](../../releases/latest).
 
 ## Command Line
 
-`FortnitePorting.Cli` exports without the GUI, from scripts. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. It is built from source for now (see below).
+`FortnitePorting.Cli` exports without the GUI, from scripts. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. Download it from this fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases), rebuilt every week on the latest Fortnite Porting, or build it from source (see below).
 
 ```sh
 FortnitePorting.Cli list outfits --search korra
@@ -58,6 +58,16 @@ FortnitePorting.Cli export Character_PlantStand --json korra.json
 ```
 
 `list outfits` prints each outfit's id, name and styles as `Channel=Style`. `export` exports one outfit per run, with the styles given (the first of each channel otherwise), to `Blender`, `Unreal` or `AssetsFolder`; `--json` writes the data the plugin would get to a file instead.
+
+`mcp` serves `list_outfits` and `export_outfit` to an MCP client over stdio, with the game files loaded once for all calls:
+
+```json
+{
+  "mcpServers": {
+    "fortnite-porting": { "command": "C:\\Tools\\FortnitePorting.Cli.exe", "args": ["mcp"] }
+  }
+}
+```
 
 ---
 
