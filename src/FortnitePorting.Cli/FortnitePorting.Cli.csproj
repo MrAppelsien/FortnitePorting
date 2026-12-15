@@ -8,7 +8,7 @@
         <PackageReference Include="Serilog" />
         <PackageReference Include="Serilog.Sinks.Console" />
         <PackageReference Include="System.CommandLine" />
-        <PackageReference Include="ModelContextProtocol.Core" />
+        <PackageReference Include="ModelContextProtocol.Core" VersionOverride="2.4.1" />
     </ItemGroup>
 
     <ItemGroup>
