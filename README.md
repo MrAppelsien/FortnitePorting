@@ -1,3 +1,6 @@
+> [!NOTE]
+> This fork builds `FortnitePorting.Cli`, a command line tool for Fortnite Porting: it lists and exports outfits without the GUI, from scripts or from an MCP client (see [Command Line](#command-line)). This fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases) hold only that tool, rebuilt every week on the latest Fortnite Porting. For the app itself, go to [h4lfheart/FortnitePorting](https://github.com/h4lfheart/FortnitePorting/releases/latest). To build the tool yourself, clone this fork and follow [Building from Source](#building-from-source).
+
 <div align="center">
 
 # Fortnite Porting
@@ -49,7 +52,7 @@ Download the latest release from [GitHub Releases](../../releases/latest).
 
 ## Command Line
 
-`FortnitePorting.Cli` exports without the GUI, from scripts. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. Download it from this fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases), rebuilt every week on the latest Fortnite Porting, or build it from source (see below).
+`FortnitePorting.Cli` exports without the GUI, from scripts. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. Download it from this fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases), rebuilt every week on the latest Fortnite Porting, or build it from source (see below). `FortnitePorting.Cli.exe` needs the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `FortnitePorting.Cli.SelfContained.exe` brings its own.
 
 ```sh
 FortnitePorting.Cli list outfits --search korra
