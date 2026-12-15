@@ -56,29 +56,30 @@ jobs:
         run: |
           tag="cli-$(git rev-parse --short=7 HEAD)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+          merged_nothing() { [ "$GITHUB_EVENT_NAME" != push ] && [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; }
+          if merged_nothing || gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: .NET 10 Setup
-        if: steps.release.outputs.exists != 'true'
+        if: steps.release.outputs.skip != 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: .NET Build
-        if: github.event_name == 'pull_request' || (steps.merge.outcome == 'success' && steps.release.outputs.exists != 'true')
+        if: github.event_name == 'pull_request' || (steps.merge.outcome == 'success' && steps.release.outputs.skip != 'true')
         run: |
           dotnet build ./src/FortnitePorting -c Release
           dotnet build ./src/FortnitePorting.Cli -c Release
 
       - name: Push Merge
-        if: steps.merge.outcome == 'success' && steps.release.outputs.exists != 'true'
+        if: steps.merge.outcome == 'success' && steps.release.outputs.skip != 'true'
         run: |
           if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
             git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
           fi
 
       - name: .NET Publish
-        if: github.event_name != 'pull_request' && steps.release.outputs.exists != 'true'
+        if: github.event_name != 'pull_request' && steps.release.outputs.skip != 'true'
         run: |
           base=$(grep -oE 'FP_VERSION=[0-9.]+' .github/workflows/build-commit.yml | head -1 | cut -d= -f2)
           publish() {
@@ -94,7 +95,7 @@ jobs:
           mv ./SelfContained/FortnitePorting.Cli.exe ./Release/FortnitePorting.Cli.SelfContained.exe
 
       - name: Create GitHub Release
-        if: github.event_name != 'pull_request' && steps.release.outputs.exists != 'true'
+        if: github.event_name != 'pull_request' && steps.release.outputs.skip != 'true'
         run: |
           gh release create "${{ steps.release.outputs.tag }}" ./Release/FortnitePorting.Cli.exe ./Release/FortnitePorting.Cli.SelfContained.exe -R "$GITHUB_REPOSITORY" \
             --target "$(git rev-parse HEAD)" \
