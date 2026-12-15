@@ -27,27 +27,37 @@ internal static class Program
 
         var searchOption = new Option<string?>("--search") { Description = "Only the outfits whose id or name contains this" };
         var outfitsCommand = new Command("outfits", "Each outfit's id, name and styles (Channel=Style)") { searchOption };
-        outfitsCommand.SetAction((result, _) => Run(result.GetValue(verboseOption), () => ListOutfitsAsync(result.GetValue(settingsOption)!, result.GetValue(searchOption))));
+        outfitsCommand.SetAction((result, _) => Run(result.GetValue(verboseOption), async () =>
+        {
+            using var files = await GameFiles.LoadAsync(CliSettings.Load(result.GetValue(settingsOption)!));
+            foreach (var line in await ListOutfitsAsync(files, result.GetValue(searchOption)))
+                Console.WriteLine(line);
+        }));
 
         var idArgument = new Argument<string>("id") { Description = "The outfit's id, e.g. Character_PlantStand" };
         var styleOption = new Option<string[]>("--style") { Description = "A style as Channel=Style, e.g. Progressive=Stage2; a channel left out gets its first style" };
         var targetOption = new Option<EExportLocation>("--to") { Description = "Blender, Unreal or AssetsFolder", DefaultValueFactory = _ => EExportLocation.Blender };
         var jsonOption = new Option<FileInfo?>("--json") { Description = "Write the data the plugin would get to this file instead of sending it" };
         var exportCommand = new Command("export", "Export one outfit") { idArgument, styleOption, targetOption, jsonOption };
-        exportCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), () => ExportOutfitAsync(
-            result.GetValue(settingsOption)!,
-            result.GetValue(idArgument)!,
-            result.GetValue(styleOption) ?? [],
-            result.GetValue(targetOption),
-            result.GetValue(jsonOption),
-            cancellationToken)));
+        exportCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
+        {
+            var location = result.GetValue(targetOption);
+            var styles = ChosenStyles(location, result.GetValue(styleOption) ?? []);
+            var settings = CliSettings.Load(result.GetValue(settingsOption)!);
+            using var files = await GameFiles.LoadAsync(settings);
+            Console.WriteLine(await ExportOutfitAsync(settings, files, result.GetValue(idArgument)!, styles, location, result.GetValue(jsonOption), cancellationToken));
+        }));
+
+        var mcpCommand = new Command("mcp", "Serve list outfits and export to an MCP client over stdio, loading the game files once");
+        mcpCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), () => Mcp.RunAsync(CliSettings.Load(result.GetValue(settingsOption)!), cancellationToken)));
 
         var root = new RootCommand("Fortnite Porting without the GUI")
         {
             settingsOption,
             verboseOption,
             new Command("list", "List assets") { outfitsCommand },
-            exportCommand
+            exportCommand,
+            mcpCommand
         };
 
         return await root.Parse(args).InvokeAsync();
@@ -70,7 +80,7 @@ internal static class Program
             Log.Error("Cancelled");
             return 130;
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or NotSupportedException or HttpRequestException or JsonException)
+        catch (Exception e) when (IsUserError(e))
         {
             Log.Error("{Message}", e.Message);
             return 1;
@@ -81,9 +91,10 @@ internal static class Program
         }
     }
 
-    private static async Task ListOutfitsAsync(FileInfo settingsFile, string? search)
+    public static bool IsUserError(Exception e) => e is ArgumentException or InvalidOperationException or IOException or NotSupportedException or HttpRequestException or JsonException;
+
+    public static async Task<List<string>> ListOutfitsAsync(GameFiles files, string? search)
     {
-        using var files = await GameFiles.LoadAsync(CliSettings.Load(settingsFile));
         var outfits = new ConcurrentBag<(UObject Asset, string Name)>();
         await Parallel.ForEachAsync(RegistryFilter.Outfits.Apply(files.AssetRegistry),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) },
@@ -93,32 +104,34 @@ internal static class Program
                     outfits.Add((asset, DisplayName(asset)));
             });
 
-        foreach (var (asset, name) in outfits.OrderBy(outfit => outfit.Asset.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            if (search is not null && !asset.Name.Contains(search, StringComparison.OrdinalIgnoreCase) && !name.Contains(search, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var styles = Styles.Of(asset).Select(channel => channel.Options.Length > 0
-                ? $"{channel.Key}={string.Join("|", channel.Options.Select(option => $"{option.Key} ({option.Name})"))}"
-                : $"{channel.Key}=(can't be chosen yet)");
-            Console.WriteLine($"{asset.Name}\t{name}\t{string.Join("; ", styles)}");
-        }
+        return outfits
+            .Where(outfit => search is null || outfit.Asset.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || outfit.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(outfit => outfit.Asset.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(outfit =>
+            {
+                var styles = Styles.Of(outfit.Asset).Select(channel => channel.Options.Length > 0
+                    ? $"{channel.Key}={string.Join("|", channel.Options.Select(option => $"{option.Key} ({option.Name})"))}"
+                    : $"{channel.Key}=(can't be chosen yet)");
+                return $"{outfit.Asset.Name}\t{outfit.Name}\t{string.Join("; ", styles)}";
+            })
+            .ToList();
     }
 
-    private static async Task ExportOutfitAsync(FileInfo settingsFile, string id, string[] styleArguments, EExportLocation location, FileInfo? jsonFile, CancellationToken cancellationToken)
+    public static Dictionary<string, string> ChosenStyles(EExportLocation location, IEnumerable<string> styleArguments)
     {
         if (location is EExportLocation.CustomFolder)
-            throw new ArgumentException("--to CustomFolder needs the app's folder picker: use AssetsFolder");
+            throw new ArgumentException("CustomFolder needs the app's folder picker: use AssetsFolder");
 
-        var chosenStyles = styleArguments
+        return styleArguments
             .Select(style => style.Split('=', 2))
             .ToDictionary(
                 parts => parts.Length == 2 ? parts[0] : throw new ArgumentException($"A style is Channel=Style, not {string.Join('=', parts)}"),
                 parts => parts[1],
                 StringComparer.OrdinalIgnoreCase);
+    }
 
-        var settings = CliSettings.Load(settingsFile);
-        using var files = await GameFiles.LoadAsync(settings);
+    public static async Task<string> ExportOutfitAsync(CliSettings settings, GameFiles files, string id, IReadOnlyDictionary<string, string> chosenStyles, EExportLocation location, FileInfo? jsonFile, CancellationToken cancellationToken)
+    {
         var entry = RegistryFilter.Outfits.Apply(files.AssetRegistry).FirstOrDefault(data => data.AssetName.Text.Equals(id, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ArgumentException($"No outfit {id}: see list outfits");
         var asset = await files.Provider.SafeLoadPackageObjectAsync(entry.ObjectPath)
@@ -140,17 +153,13 @@ internal static class Program
         meta.CancellationToken.ThrowIfCancellationRequested();
 
         if (location.IsFolder && jsonFile is null)
-        {
-            Console.WriteLine(meta.AssetsRoot);
-            return;
-        }
+            return meta.AssetsRoot;
 
         var payload = data.ToPluginPayload(settings.PluginSettings(location));
         if (jsonFile is not null)
         {
             await File.WriteAllTextAsync(jsonFile.FullName, JsonConvert.SerializeObject(payload), cancellationToken);
-            Console.WriteLine(jsonFile.FullName);
-            return;
+            return jsonFile.FullName;
         }
 
         using var client = new ExportClient(location.ServerType);
@@ -158,6 +167,7 @@ internal static class Program
             throw new InvalidOperationException($"The {location} plugin isn't listening on port {(int) location.ServerType}: start {location} with the Fortnite Porting plugin first.");
 
         await client.SendDataAsync(payload, EExportCommandType.Data);
+        return $"Sent {asset.Name} to {location}";
     }
 
     private static string DisplayName(UObject asset) => asset.GetDisplayName() is { Length: > 0 } name ? name : asset.Name;
