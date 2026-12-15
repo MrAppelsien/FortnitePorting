@@ -7,23 +7,24 @@ on:
   push:
     branches:
       - cli
+  pull_request:
+    branches:
+      - cli
 
-concurrency: cli
+concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      PUSH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
 
     steps:
       - name: GIT Checkout
@@ -35,17 +36,20 @@ jobs:
 
       - name: Merge Upstream
         id: merge
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --no-tags https://github.com/h4lfheart/FortnitePorting main
-          git merge --no-edit FETCH_HEAD || echo "conflicts=true" >> "$GITHUB_OUTPUT"
+          if ! git merge --no-edit FETCH_HEAD; then
+            echo "::error::Upstream's main conflicts in $(git diff --name-only --diff-filter=U | xargs echo); the weekly cloud task resolves it in a pull request."
+            exit 1
+          fi
           git submodule update --init --recursive
 
       - name: Check Release
         id: release
-        if: steps.merge.outputs.conflicts != 'true'
+        if: github.event_name != 'pull_request'
         run: |
           tag="cli-$(git rev-parse --short=7 HEAD)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -58,72 +62,40 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: .NET Build
-        id: build
-        if: steps.merge.outcome == 'success' && steps.merge.outputs.conflicts != 'true' && steps.release.outputs.exists != 'true'
-        continue-on-error: true
+        if: github.event_name == 'pull_request' || (steps.merge.outcome == 'success' && steps.release.outputs.exists != 'true')
         run: |
           dotnet build ./src/FortnitePorting -c Release
           dotnet build ./src/FortnitePorting.Cli -c Release
-
-      - name: Resolve With Claude
-        id: claude
-        if: steps.merge.outputs.conflicts == 'true' || steps.build.outcome == 'failure'
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          PROMPT: |
-            This branch adds a command line tool (src/FortnitePorting.Cli, with an mcp command) to Fortnite Porting and moves the UI-free code it shares with the app into src/FortnitePorting.Exporting. Merging upstream's main (FETCH_HEAD) into it needs finishing: `git merge` stopped with conflicts, or the merged code does not build.
-
-            - Resolve every conflict, keeping upstream's changes. Where upstream changed code that this branch moved, make the same change in the moved code; `git diff ORIG_HEAD...FETCH_HEAD` shows what upstream changed.
-            - Keep what this branch adds: the command line tool and the code the app and the tool share.
-            - Make `dotnet build ./src/FortnitePorting -c Release` and `dotnet build ./src/FortnitePorting.Cli -c Release` succeed.
-            - Only edit files: don't stage, commit or push.
-
-            End with a short summary, for the pull request, of what conflicted and how you resolved it.
-        run: |
-          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "::error::Merging upstream needs a hand (conflicts: $(git diff --name-only --diff-filter=U | xargs echo), or a failed build). Add the CLAUDE_CODE_OAUTH_TOKEN secret to have Claude resolve it, or merge upstream locally."
-            exit 1
-          fi
-          powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"
-          export PATH="$HOME/.local/bin:$PATH"
-          claude -p "$PROMPT" --permission-mode acceptEdits --allowedTools "Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(dotnet build:*)" > "$RUNNER_TEMP/summary.md"
-          git add -A
-          if git rev-parse -q --verify MERGE_HEAD > /dev/null; then git commit --no-edit; else git commit -m "fix: build after merging upstream"; fi
-          dotnet build ./src/FortnitePorting -c Release
-          dotnet build ./src/FortnitePorting.Cli -c Release
-
-      - name: Open Pull Request
-        if: steps.claude.outcome == 'success'
-        run: |
-          git push --force "https://x-access-token:$PUSH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/upstream-sync
-          if [ "$(gh pr view upstream-sync -R "$GITHUB_REPOSITORY" --json state -q .state 2> /dev/null)" = OPEN ]; then
-            gh pr edit upstream-sync -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/summary.md"
-          else
-            gh pr create -R "$GITHUB_REPOSITORY" --base "$GITHUB_REF_NAME" --head upstream-sync --title "chore: merge upstream" --body-file "$RUNNER_TEMP/summary.md"
-          fi
 
       - name: Push Merge
-        if: steps.build.outcome == 'success'
+        if: steps.merge.outcome == 'success' && steps.release.outputs.exists != 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
         run: |
           if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
             git push "https://x-access-token:$PUSH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
           fi
 
       - name: .NET Publish
-        if: steps.release.outcome == 'success' && steps.release.outputs.exists != 'true' && steps.build.outcome != 'failure'
+        if: github.event_name != 'pull_request' && steps.release.outputs.exists != 'true'
         run: |
           base=$(grep -oE 'FP_VERSION=[0-9.]+' .github/workflows/build-commit.yml | head -1 | cut -d= -f2)
-          dotnet publish ./src/FortnitePorting.Cli -c Release --self-contained -r win-x64 -o "./Release" \
-            -p:PublishSingleFile=true \
-            -p:DebugType=None \
-            -p:DebugSymbols=false \
-            -p:IncludeNativeLibrariesForSelfExtract=true \
-            ${base:+-p:Version=$base-$(git rev-parse --short=7 HEAD)}
+          publish() {
+            dotnet publish ./src/FortnitePorting.Cli -c Release -r win-x64 \
+              -p:PublishSingleFile=true \
+              -p:DebugType=None \
+              -p:DebugSymbols=false \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              ${base:+-p:Version=$base-$(git rev-parse --short=7 HEAD)} "$@"
+          }
+          publish --self-contained false -o "./Release"
+          publish --self-contained true -p:EnableCompressionInSingleFile=true -o "./SelfContained"
+          mv ./SelfContained/FortnitePorting.Cli.exe ./Release/FortnitePorting.Cli.SelfContained.exe
 
       - name: Create GitHub Release
-        if: steps.release.outcome == 'success' && steps.release.outputs.exists != 'true' && steps.build.outcome != 'failure'
+        if: github.event_name != 'pull_request' && steps.release.outputs.exists != 'true'
         run: |
-          gh release create "${{ steps.release.outputs.tag }}" ./Release/FortnitePorting.Cli.exe -R "$GITHUB_REPOSITORY" \
+          gh release create "${{ steps.release.outputs.tag }}" ./Release/FortnitePorting.Cli.exe ./Release/FortnitePorting.Cli.SelfContained.exe -R "$GITHUB_REPOSITORY" \
             --target "$(git rev-parse HEAD)" \
             --title "FortnitePorting CLI $(date -u +%F)" \
-            --notes "Built from $(git rev-parse --short=7 HEAD), merged with Fortnite Porting's main."
+            --notes "FortnitePorting.Cli.exe needs the .NET 10 Runtime (https://dotnet.microsoft.com/download/dotnet/10.0); FortnitePorting.Cli.SelfContained.exe brings its own. Built from $(git rev-parse --short=7 HEAD), merged with Fortnite Porting's main."
