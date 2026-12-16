@@ -8,8 +8,16 @@ using FortnitePorting.Exporting.Styles;
 using FortnitePorting.Models.Export;
 using FortnitePorting.Services;
 using Newtonsoft.Json;
+using Serilog;
 
 namespace FortnitePorting.Cli;
+
+public enum ExportTarget
+{
+    Blender = EExportLocation.Blender,
+    Unreal = EExportLocation.Unreal,
+    AssetsFolder = EExportLocation.AssetsFolder
+}
 
 public static class Outfits
 {
@@ -19,11 +27,11 @@ public static class Outfits
     public const string STYLES_DESCRIPTION = "Styles as Channel=Style, e.g. Progressive=Stage2; a channel left out gets its first style, or all of them for AssetsFolder";
     public const string TARGET_DESCRIPTION = "Blender, Unreal or AssetsFolder";
 
-    public static async Task<List<string>> ListAsync(GameFiles files, string? search)
+    public static async Task<List<string>> ListAsync(GameFiles files, string? search, CancellationToken cancellationToken)
     {
         var outfits = new ConcurrentBag<(UObject Asset, string Name)>();
         await Parallel.ForEachAsync(RegistryFilter.Outfits.Apply(files.AssetRegistry),
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) },
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2), CancellationToken = cancellationToken },
             async (entry, _) =>
             {
                 if (await files.Provider.SafeLoadPackageObjectAsync(entry.ObjectPath) is { } asset)
@@ -42,21 +50,24 @@ public static class Outfits
             .ToList();
     }
 
-    public static Dictionary<string, string> ParseStyles(EExportLocation location, IEnumerable<string> styleArguments)
+    public static Dictionary<string, string> ParseStyles(IEnumerable<string?> styleArguments)
     {
-        if (location is EExportLocation.CustomFolder)
-            throw new ArgumentException("CustomFolder needs the app's folder picker: use AssetsFolder");
+        var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var style in styleArguments)
+        {
+            if (style?.Split('=', 2, StringSplitOptions.TrimEntries) is not [{ Length: > 0 } channel, { Length: > 0 } name])
+                throw new ArgumentException($"A style is Channel=Style, not \"{style}\"");
 
-        return styleArguments
-            .Select(style => style.Split('=', 2))
-            .ToDictionary(
-                parts => parts.Length == 2 ? parts[0] : throw new ArgumentException($"A style is Channel=Style, not {string.Join('=', parts)}"),
-                parts => parts[1],
-                StringComparer.OrdinalIgnoreCase);
+            if (!styles.TryAdd(channel, name))
+                throw new ArgumentException($"Style channel {channel} is given twice");
+        }
+
+        return styles;
     }
 
-    public static async Task<string> ExportAsync(CliSettings settings, GameFiles files, string id, IReadOnlyDictionary<string, string> chosenStyles, EExportLocation location, FileInfo? jsonFile, CancellationToken cancellationToken)
+    public static async Task<string> ExportAsync(CliSettings settings, GameFiles files, string id, IReadOnlyDictionary<string, string> chosenStyles, ExportTarget target, FileInfo? jsonFile, CancellationToken cancellationToken)
     {
+        var location = (EExportLocation) target;
         var entry = RegistryFilter.Outfits.Apply(files.AssetRegistry).FirstOrDefault(data => data.AssetName.Text.Equals(id, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ArgumentException($"No outfit {id}: see list outfits");
         var asset = await files.Provider.SafeLoadPackageObjectAsync(entry.ObjectPath)
@@ -78,7 +89,16 @@ public static class Outfits
         await using var _ = cancellationToken.Register(meta.Cancel);
 
         var session = new ExportSession(meta);
-        var data = await session.RunAsync([session.CreateExport(DisplayName(asset), asset, EExportType.Outfit, styles)]);
+        ExportData data;
+        try
+        {
+            data = await session.RunAsync([session.CreateExport(DisplayName(asset), asset, EExportType.Outfit, styles)]);
+        }
+        catch (NullReferenceException e)
+        {
+            Log.Debug(e, "Export of {Id} failed", asset.Name);
+            throw new InvalidOperationException($"Fortnite Porting's exporter failed on {asset.Name}, most likely on a part it couldn't load: with texture streaming off or a Custom installation, some outfits can't be exported");
+        }
         meta.CancellationToken.ThrowIfCancellationRequested();
 
         if (jsonFile is not null)

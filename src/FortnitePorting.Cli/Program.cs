@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Reflection;
+using System.Text;
 using FortnitePorting.Exporting;
 using Newtonsoft.Json;
 using Serilog;
@@ -13,6 +14,8 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        Console.OutputEncoding = Encoding.UTF8;
+
         var settingsOption = new Option<FileInfo>("--settings")
         {
             Description = "Fortnite Porting's settings file, for the installation and export settings",
@@ -23,25 +26,24 @@ internal static class Program
 
         var searchOption = new Option<string?>("--search") { Description = Outfits.SEARCH_DESCRIPTION };
         var outfitsCommand = new Command("outfits", Outfits.LIST_DESCRIPTION) { searchOption };
-        outfitsCommand.SetAction((result, _) => Run(result.GetValue(verboseOption), async () =>
+        outfitsCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
         {
             using var files = await GameFiles.LoadAsync(CliSettings.Load(result.GetValue(settingsOption)!));
-            foreach (var line in await Outfits.ListAsync(files, result.GetValue(searchOption)))
+            foreach (var line in await Outfits.ListAsync(files, result.GetValue(searchOption), cancellationToken))
                 Console.WriteLine(line);
         }));
 
         var idArgument = new Argument<string>("id") { Description = Outfits.ID_DESCRIPTION };
         var styleOption = new Option<string[]>("--style") { Description = Outfits.STYLES_DESCRIPTION };
-        var targetOption = new Option<EExportLocation>("--to") { Description = Outfits.TARGET_DESCRIPTION, DefaultValueFactory = _ => EExportLocation.Blender };
+        var targetOption = new Option<ExportTarget>("--to") { Description = Outfits.TARGET_DESCRIPTION, DefaultValueFactory = _ => ExportTarget.Blender };
         var jsonOption = new Option<FileInfo?>("--json") { Description = "Write the data the plugin would get to this file instead of sending it" };
         var exportCommand = new Command("export", "Export one outfit") { idArgument, styleOption, targetOption, jsonOption };
         exportCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
         {
-            var location = result.GetValue(targetOption);
-            var styles = Outfits.ParseStyles(location, result.GetValue(styleOption) ?? []);
+            var styles = Outfits.ParseStyles(result.GetValue(styleOption) ?? []);
             var settings = CliSettings.Load(result.GetValue(settingsOption)!);
             using var files = await GameFiles.LoadAsync(settings);
-            Console.WriteLine(await Outfits.ExportAsync(settings, files, result.GetValue(idArgument)!, styles, location, result.GetValue(jsonOption), cancellationToken));
+            Console.WriteLine(await Outfits.ExportAsync(settings, files, result.GetValue(idArgument)!, styles, result.GetValue(targetOption), result.GetValue(jsonOption), cancellationToken));
         }));
 
         var portOption = new Option<int>("--port") { Description = "Serve at http://localhost:<port>/mcp", DefaultValueFactory = _ => Mcp.DefaultPort };
@@ -59,7 +61,8 @@ internal static class Program
             mcpCommand
         };
 
-        return await root.Parse(args).InvokeAsync();
+        // without a timeout Ctrl+C kills the process before the action sees its cancellation
+        return await root.Parse(args).InvokeAsync(new InvocationConfiguration { ProcessTerminationTimeout = TimeSpan.FromSeconds(3) });
     }
 
     private static async Task<int> Run(bool verbose, Func<Task> action)
@@ -90,5 +93,5 @@ internal static class Program
         }
     }
 
-    public static bool IsUserError(Exception e) => e is ArgumentException or InvalidOperationException or IOException or NotSupportedException or HttpRequestException or JsonException;
+    public static bool IsUserError(Exception e) => e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException or HttpRequestException or JsonException;
 }

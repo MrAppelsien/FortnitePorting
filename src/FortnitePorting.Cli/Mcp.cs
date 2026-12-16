@@ -23,16 +23,16 @@ internal static class Mcp
             ToolCollection =
             [
                 McpServerTool.Create(
-                    ([Description(Outfits.SEARCH_DESCRIPTION)] string? search = null) =>
-                        Report(async () => string.Join('\n', await Outfits.ListAsync(await files.Value, search))),
+                    ([Description(Outfits.SEARCH_DESCRIPTION)] string? search = null, CancellationToken cancellationToken = default) =>
+                        Report(async () => string.Join('\n', await Outfits.ListAsync(await files.Value, search, cancellationToken))),
                     new McpServerToolCreateOptions { Name = "list_outfits", Description = Outfits.LIST_DESCRIPTION, ReadOnly = true }),
                 McpServerTool.Create(
                     ([Description(Outfits.ID_DESCRIPTION)] string id,
                         [Description(Outfits.STYLES_DESCRIPTION)] string[]? styles = null,
-                        [Description(Outfits.TARGET_DESCRIPTION)] EExportLocation to = EExportLocation.Blender,
+                        [Description(Outfits.TARGET_DESCRIPTION)] ExportTarget to = ExportTarget.Blender,
                         CancellationToken cancellationToken = default) => Report(async () =>
                     {
-                        var chosenStyles = Outfits.ParseStyles(to, styles ?? []);
+                        var chosenStyles = Outfits.ParseStyles(styles ?? []);
                         await exporting.WaitAsync(cancellationToken);
                         try
                         {
@@ -72,8 +72,16 @@ internal static class Mcp
     private static async Task ServeHttpAsync(int port, McpServerOptions options, CancellationToken cancellationToken)
     {
         using var listener = new HttpListener();
-        listener.Prefixes.Add($"http://localhost:{port}/");
-        listener.Start();
+        try
+        {
+            listener.Prefixes.Add($"http://localhost:{port}/");
+            listener.Start();
+        }
+        catch (Exception e) when (e is HttpListenerException or ArgumentException)
+        {
+            throw new InvalidOperationException($"Can't serve on port {port}: {e.Message} Pass another --port.");
+        }
+
         await using var stop = cancellationToken.Register(listener.Stop);
         Console.WriteLine($"Serving MCP at http://localhost:{port}/mcp until Ctrl+C. Add it to your assistant with:");
         foreach (var (assistant, command) in ReadmeClientCommands())
@@ -118,8 +126,8 @@ internal static class Mcp
                 return;
             }
 
-            // only browsers send an Origin: keep web pages away from the tools
-            if (context.Request.Headers["Origin"] is not null)
+            // only this PC, and no web pages: only browsers send an Origin
+            if (!context.Request.IsLocal || context.Request.Headers["Origin"] is not null)
             {
                 response.StatusCode = (int) HttpStatusCode.Forbidden;
                 return;
