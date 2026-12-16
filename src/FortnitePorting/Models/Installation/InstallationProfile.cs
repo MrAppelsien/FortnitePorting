@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CUE4Parse.UE4.Versions;
 using CUE4Parse.Utils;
 using FluentAvalonia.UI.Controls;
-using FortnitePorting.Exporting;
 using FortnitePorting.Models.CUE4Parse;
 using FortnitePorting.Services;
 using FortnitePorting.Shared.Extensions;
@@ -68,6 +67,21 @@ public partial class InstallationProfile : ObservableValidator
     [JsonIgnore] public bool TextureStreamingEnabled => FortniteVersion is EFortniteVersion.LatestInstalled;
     [JsonIgnore] public bool LoadInstalledBundlesEnabled => FortniteVersion is EFortniteVersion.LatestInstalled;
     [JsonIgnore] public bool CanFetchVersion => !string.IsNullOrWhiteSpace(FetchVersion);
+
+    public InstallationSettings ToInstallationSettings() => new()
+    {
+        FortniteVersion = FortniteVersion,
+        ArchiveDirectory = ArchiveDirectory,
+        UnrealVersion = UnrealVersion,
+        GameLanguage = GameLanguage,
+        UseTextureStreaming = UseTextureStreaming,
+        LoadInstalledBundles = LoadInstalledBundles,
+        LoadNaniteData = LoadNaniteData,
+        UseMappingsFile = UseMappingsFile,
+        MappingsFile = MappingsFile,
+        MainKey = MainKey.KeyString,
+        ExtraKeys = ExtraKeys.Select(key => key.KeyString).ToArray()
+    };
     
     public async Task BrowseArchivePath()
     {
@@ -90,7 +104,7 @@ public partial class InstallationProfile : ObservableValidator
         if (!CanFetchVersion) return;
 
         var version = FetchVersion.Trim();
-        var response = await ApiClient.FortniteVersionAsync(version);
+        var response = await Api.FortnitePorting.FortniteVersion(version);
         if (response is null)
         {
             Info.Message("Fetch Data", $"Failed to data for {version}", InfoBarSeverity.Error);

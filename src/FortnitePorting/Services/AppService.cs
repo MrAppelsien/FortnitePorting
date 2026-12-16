@@ -38,11 +38,8 @@ public class AppService(UpdateService updates) : IService
     private readonly SemaphoreSlim _reloadSemaphore = new(1, 1);
     private string? _pendingUrl;
 
-    public DirectoryInfo ApplicationDataFolder => AppSettings.Application.UseAppDataPath && Directory.Exists(AppSettings.Application.AppDataPath)
-        ? new DirectoryInfo(AppSettings.Application.AppDataPath)
-        : AppFolders.DefaultRoot;
-
-    public AppFolders Folders => new(ApplicationDataFolder);
+    public DirectoryInfo ApplicationDataFolder => Folders.Root;
+    public AppFolders Folders => AppFolders.For(AppSettings.Application.UseAppDataPath, AppSettings.Application.AppDataPath);
     public DirectoryInfo DataFolder => Folders.Data;
     public DirectoryInfo AssetsFolder => Folders.Assets;
     public DirectoryInfo PluginsFolder => Folders.Plugins;

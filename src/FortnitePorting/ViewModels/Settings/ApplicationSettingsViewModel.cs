@@ -82,7 +82,7 @@ public partial class ApplicationSettingsViewModel : SettingsViewModelBase
     [JsonIgnore]
     public ObservableCollection<WindowTransparencyLevel> TransparencyHints => Theme is EThemeType.Mica ? [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur] : [WindowTransparencyLevel.AcrylicBlur];
     
-    public string AssetPath => UseAssetsPath && Directory.Exists(AssetsPath) ? AssetsPath : App.AssetsFolder.FullName;
+    public string AssetPath => App.Folders.AssetsRoot(UseAssetsPath, AssetsPath);
     
     [JsonIgnore]
     public DirectSoundDeviceInfo[] AudioDevices => Audio.Devices;

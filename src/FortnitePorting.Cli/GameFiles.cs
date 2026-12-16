@@ -26,11 +26,12 @@ public class GameFiles(HybridFileProvider provider, AppFolders folders) : IExpor
 
     public static async Task<GameFiles> LoadAsync(CliSettings settings)
     {
-        if (settings.FortniteVersion is EFortniteVersion.LatestOnDemand)
-            throw new NotSupportedException("On-demand installations aren't supported by the CLI yet: use an installed one.");
+        var installation = settings.Installation;
+        if (installation.FortniteVersion is EFortniteVersion.LatestOnDemand)
+            throw new NotSupportedException("On-demand installations aren't supported by the CLI: use an installed one.");
 
-        if (!Directory.Exists(settings.ArchiveDirectory))
-            throw new DirectoryNotFoundException($"The archive directory {settings.ArchiveDirectory} does not exist: set it in Fortnite Porting's installation settings.");
+        if (!Directory.Exists(installation.ArchiveDirectory))
+            throw new DirectoryNotFoundException($"The archive directory {installation.ArchiveDirectory} does not exist: set it in Fortnite Porting's installation settings.");
 
         var folders = settings.Folders;
         folders.Data.Create();
@@ -38,10 +39,10 @@ public class GameFiles(HybridFileProvider provider, AppFolders folders) : IExpor
 
         ObjectTypeRegistry.RegisterEngine(typeof(UFortGameFeatureData).Assembly);
 
-        var files = new GameFiles(HybridFileProvider.Create(settings.FortniteVersion, settings.ArchiveDirectory, settings.UnrealVersion), folders);
+        var files = new GameFiles(HybridFileProvider.Create(installation), folders);
         try
         {
-            await files.MountAsync(settings);
+            await files.MountAsync(settings.RequestTimeout);
             return files;
         }
         catch
@@ -51,27 +52,25 @@ public class GameFiles(HybridFileProvider provider, AppFolders folders) : IExpor
         }
     }
 
-    private async Task MountAsync(CliSettings settings)
+    private async Task MountAsync(TimeSpan requestTimeout)
     {
+        var installation = provider.Installation;
         provider.StatusChanged += status => Log.Debug("{Status}", status);
-        provider.LoadOnDemandTocs = settings.UseTextureStreaming;
-        provider.LoadExtraDirectories = settings.LoadInstalledBundles;
-        provider.ReadNaniteData = settings.LoadNaniteData;
 
-        var version = settings.FortniteVersion is EFortniteVersion.LatestInstalled ? await ApiClient.FortniteVersionAsync() : null;
-        Log.Information("Fortnite {Version}, archive {Path}", version?.Version ?? settings.UnrealVersion.ToString(), settings.ArchiveDirectory);
+        var version = installation.FortniteVersion is EFortniteVersion.LatestInstalled ? await ApiClient.FortniteVersionAsync() : null;
+        Log.Information("Fortnite {Version}, archive {Path}", version?.Version ?? installation.UnrealVersion.ToString(), installation.ArchiveDirectory);
 
-        if (settings.UseTextureStreaming)
-            provider.OnDemandOptions = HybridFileProvider.CreateOnDemandOptions(folders.Cache, (await ApiClient.EpicAuthTokenAsync())?.Token, settings.RequestTimeout);
+        if (installation.TextureStreaming)
+            provider.OnDemandOptions = HybridFileProvider.CreateOnDemandOptions(folders.Cache, (await ApiClient.EpicAuthTokenAsync())?.Token, requestTimeout);
 
         await provider.InitializeAsync();
 
-        if (settings.UseTextureStreaming)
+        if (installation.TextureStreaming)
         {
             try
             {
-                if (await HybridFileProvider.GetInstalledTocPathAsync(settings.ArchiveDirectory) is { Length: > 0 } tocPath)
-                    await provider.LoadTextureStreamingAsync(tocPath, folders.Cache);
+                if (await provider.GetInstalledTocPathAsync() is { Length: > 0 } tocPath)
+                    await provider.LoadTextureStreamingAsync(tocPath, folders.Cache, ApiClient.DownloadFileAsync);
             }
             catch (Exception e)
             {
@@ -79,12 +78,12 @@ public class GameFiles(HybridFileProvider provider, AppFolders folders) : IExpor
             }
         }
 
-        await provider.LoadKeysAsync(settings.FortniteVersion, version?.Keys, settings.MainKey, settings.ExtraKeys);
+        await provider.LoadKeysAsync(version?.Keys);
 
-        if (!provider.LoadVirtualPathsAndCulture(settings.GameLanguage))
-            Log.Warning("Failed to load language {Language}", settings.GameLanguage);
+        if (!provider.LoadVirtualPathsAndCulture())
+            Log.Warning("Failed to load language {Language}", installation.GameLanguage);
 
-        await provider.LoadMappingsAsync(settings.FortniteVersion, version?.Mappings, settings.MappingsFile, folders.Data);
+        await provider.LoadMappingsAsync(version?.Mappings, folders.Data, ApiClient.DownloadFileAsync);
         await this.LoadExportAssetsAsync();
         AssetRegistry.AddRange(await provider.LoadAssetRegistriesAsync());
     }

@@ -6,7 +6,6 @@ using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Animation;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Assets.Objects;
-using CUE4Parse.UE4.Objects.Core.i18N;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.Utils;
 using FortnitePorting.CUE4Parse.Models.Fortnite;
@@ -30,27 +29,9 @@ public partial class AssetInfo : Base.BaseAssetInfo
         Asset = asset;
         if (Asset.CreationData.Object is null) return;
         
-        var styles = Asset.CreationData.Object.GetOrDefault("ItemVariants", Array.Empty<UObject>());
-        foreach (var style in styles)
+        foreach (var channel in CosmeticVariants.Channels(Asset.CreationData.Object))
         {
-            var channel = CosmeticVariants.ChannelName(style).ToLower().TitleCase();
-            var optionsName = CosmeticVariants.OptionsName(style);
-            if (optionsName is null) continue;
-
-            // TODO: MaterialsToAlterForAllVariantMaterialParams handling (example in Wonder Onesie color styles)
-            AssetStyleInfo styleInfo;
-            if (CosmeticVariants.IsColor(style))
-            {
-                styleInfo = new AssetStyleInfo(channel, style, CosmeticVariants.IsParamSet(style));
-            }
-            else
-            {
-                var options = style.Get<FStructFallback[]>(optionsName);
-                if (options.Length == 0) continue;
-                    styleInfo = new AssetStyleInfo(channel, options, Asset.IconDisplayImage, CosmeticVariants.HasUniversalStyle(style));
-            }
-
-            if (styleInfo.StyleDatas.Count > 0) StyleInfos.Add(styleInfo);
+            StyleInfos.Add(new AssetStyleInfo(channel, Asset.IconDisplayImage));
         }
 
         if (Asset.CreationData.ExportType is EExportType.Emote)

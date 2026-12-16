@@ -497,7 +497,7 @@ public partial class AssetLoaderService : ObservableObject, IService, IResettabl
                     DisplayNameHandler = asset =>
                     {
                         var baseItemDefinition = asset.GetOrDefault<UObject?>("BaseAthenaCharacterItemDefinition");
-                        return baseItemDefinition?.GetDisplayName() ?? asset.Name;
+                        return baseItemDefinition?.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text ?? asset.Name;
                     },
                     DescriptionHandler = asset =>
                     {
@@ -516,7 +516,7 @@ public partial class AssetLoaderService : ObservableObject, IService, IResettabl
                     DisplayNameHandler = asset =>
                     {
                         var baseItemDefinition = asset.GetOrDefault<UObject?>("BaseAthenaDanceItemDefinition");
-                        return baseItemDefinition?.GetDisplayName() ?? asset.Name;
+                        return baseItemDefinition?.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text ?? asset.Name;
                     },
                     DescriptionHandler = asset =>
                     {

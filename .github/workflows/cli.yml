@@ -3,8 +3,6 @@ name: CLI
 on:
   # Upstream's main is merged by a weekly cloud task: it pushes the merge to upstream-sync,
   # waits for this workflow to build it, then pushes it to cli.
-  # schedule:
-  #   - cron: '17 4 * * 1'
   workflow_dispatch:
   push:
     branches:
@@ -33,22 +31,8 @@ jobs:
       - name: GIT Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           submodules: 'recursive'
           persist-credentials: false
-
-      # - name: Merge Upstream
-      #   id: merge
-      #   if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      #   run: |
-      #     git config user.name "github-actions[bot]"
-      #     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      #     git fetch --no-tags https://github.com/h4lfheart/FortnitePorting main
-      #     if ! git merge --no-edit FETCH_HEAD; then
-      #       echo "::error::Upstream's main conflicts in $(git diff --name-only --diff-filter=U | xargs echo)"
-      #       exit 1
-      #     fi
-      #     git submodule update --init --recursive
 
       - name: Check Release
         id: release
@@ -56,8 +40,7 @@ jobs:
         run: |
           tag="cli-$(git rev-parse --short=7 HEAD)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          merged_nothing() { [ "${{ steps.merge.outcome }}" = success ] && [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; }
-          if merged_nothing || gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: .NET 10 Setup
         if: steps.release.outputs.skip != 'true'
@@ -66,17 +49,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: .NET Build
-        if: github.ref_name != 'cli' || (steps.merge.outcome == 'success' && steps.release.outputs.skip != 'true')
+        if: github.ref_name != 'cli'
         run: |
           dotnet build ./src/FortnitePorting -c Release
           dotnet build ./src/FortnitePorting.Cli -c Release
-
-      # - name: Push Merge
-      #   if: steps.merge.outcome == 'success' && steps.release.outputs.skip != 'true'
-      #   run: |
-      #     if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-      #       git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
-      #     fi
 
       - name: .NET Publish
         if: github.ref_name == 'cli' && steps.release.outputs.skip != 'true'

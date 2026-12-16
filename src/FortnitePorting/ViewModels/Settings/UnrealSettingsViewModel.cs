@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CUE4Parse_Conversion.Options;
 using FortnitePorting.Exporting.Models;
 
 namespace FortnitePorting.ViewModels.Settings;
@@ -22,12 +21,6 @@ public partial class UnrealSettingsViewModel : BaseExportSettings
     // Sound
     [ObservableProperty] private bool _importSounds = false;
     
-    public override ExportSettings ToExportSettings()
-    {
-        var settings = base.ToExportSettings();
-        settings.MeshFormat = EMeshFormat.UEFormat;
-        settings.MeshQuality = EMeshQuality.All;
-        return settings;
-    }
+    public override ExportSettings ToExportSettings() => base.ToExportSettings().ForPlugin();
 
 }

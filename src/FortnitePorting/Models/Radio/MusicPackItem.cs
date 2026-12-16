@@ -52,7 +52,7 @@ public partial class MusicPackItem : ObservableObject
         Id = asset.Name;
         FilePath = asset.GetPathName();
         
-        TrackName = asset.GetDisplayName();
+        TrackName = asset.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text;
         TrackName ??= asset.Name;
 
         TrackDescription = asset.GetAnyOrDefault<FText?>("Description", "ItemDescription")?.Text;

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Net;
 using System.Text.Json;
-using FortnitePorting.Models;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -20,24 +19,24 @@ internal static class Mcp
 
         var options = new McpServerOptions
         {
-            ServerInfo = new Implementation { Name = "FortnitePorting", Version = FPVersion.FromEntryAssembly().GetDisplayString() },
+            ServerInfo = new Implementation { Name = "FortnitePorting.Cli", Version = Program.Version },
             ToolCollection =
             [
                 McpServerTool.Create(
-                    ([Description("Only the outfits whose id or name contains this")] string? search = null) =>
-                        Report(async () => string.Join('\n', await Program.ListOutfitsAsync(await files.Value, search))),
-                    new McpServerToolCreateOptions { Name = "list_outfits", Description = "Each outfit's id, name and styles (Channel=Style)", ReadOnly = true }),
+                    ([Description(Outfits.SEARCH_DESCRIPTION)] string? search = null) =>
+                        Report(async () => string.Join('\n', await Outfits.ListAsync(await files.Value, search))),
+                    new McpServerToolCreateOptions { Name = "list_outfits", Description = Outfits.LIST_DESCRIPTION, ReadOnly = true }),
                 McpServerTool.Create(
-                    ([Description("The outfit's id, e.g. Character_PlantStand")] string id,
-                        [Description("Styles as Channel=Style, e.g. Progressive=Stage2; a channel left out gets its first style")] string[]? styles = null,
-                        [Description("Blender, Unreal or AssetsFolder")] EExportLocation to = EExportLocation.Blender,
+                    ([Description(Outfits.ID_DESCRIPTION)] string id,
+                        [Description(Outfits.STYLES_DESCRIPTION)] string[]? styles = null,
+                        [Description(Outfits.TARGET_DESCRIPTION)] EExportLocation to = EExportLocation.Blender,
                         CancellationToken cancellationToken = default) => Report(async () =>
                     {
-                        var chosenStyles = Program.ChosenStyles(to, styles ?? []);
+                        var chosenStyles = Outfits.ParseStyles(to, styles ?? []);
                         await exporting.WaitAsync(cancellationToken);
                         try
                         {
-                            return await Program.ExportOutfitAsync(settings, await files.Value, id, chosenStyles, to, null, cancellationToken);
+                            return await Outfits.ExportAsync(settings, await files.Value, id, chosenStyles, to, null, cancellationToken);
                         }
                         finally
                         {
@@ -106,7 +105,7 @@ internal static class Mcp
             .ToList();
     }
 
-    // ponytail: stateless Streamable HTTP, so no server-to-client notifications; sessions if a tool ever needs them
+    // stateless: no server-to-client notifications
     private static async Task HandleAsync(HttpListenerContext context, McpServerOptions options, CancellationToken cancellationToken)
     {
         using var response = context.Response;

@@ -45,7 +45,7 @@ public partial class AssetLoader : ObservableObject
     public string PlaceholderIconPath = "FortniteGame/Content/Global/Textures/Default/DefaultUI/T_Placeholder_Generic";
     public Func<UObject, string?> LowResIconHandler = GetLowResIconPath;
     public Func<UObject, string?> HighResIconHandler = GetHighResIconPath;
-    public Func<UObject, string?> DisplayNameHandler = asset => asset.GetDisplayName();
+    public Func<UObject, string?> DisplayNameHandler = asset => asset.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text;
     public Func<UObject, string?> DescriptionHandler = asset => asset.GetAnyOrDefault<FText?>("Description", "ItemDescription")?.Text.TrimEnd();
     public Func<UObject, FGameplayTagContainer?> GameplayTagHandler = GetGameplayTags;
     

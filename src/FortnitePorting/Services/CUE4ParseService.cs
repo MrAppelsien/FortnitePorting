@@ -187,15 +187,12 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
     [LoadingStage("Initializing CUE4Parse", stage: 0, weight: 5)]
     private async Task InitializeProviderSetup()
     {
-        Provider = HybridFileProvider.Create(
-            AppSettings.Installation.CurrentProfile.FortniteVersion,
-            AppSettings.Installation.CurrentProfile.ArchiveDirectory,
-            AppSettings.Installation.CurrentProfile.UnrealVersion);
+        Provider = HybridFileProvider.Create(AppSettings.Installation.CurrentProfile.ToInstallationSettings());
         Provider.StatusChanged += UpdateStatus;
 
         if (AppSettings.Installation.CurrentProfile.FortniteVersion is EFortniteVersion.LatestInstalled or EFortniteVersion.LatestOnDemand)
         {
-            _resolvedVersion = await ApiClient.FortniteVersionAsync();
+            _resolvedVersion = await Api.FortnitePorting.FortniteVersion();
             if (_resolvedVersion is not null)
                 Log.Information("Resolved Fortnite Version: {Version}", _resolvedVersion.Version);
             else
@@ -209,9 +206,6 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
         
         ObjectTypeRegistry.RegisterEngine(typeof(UFortGameFeatureData).Assembly);
 
-        Provider.LoadOnDemandTocs = AppSettings.Installation.CurrentProfile is { TextureStreamingEnabled: true, UseTextureStreaming: true };
-        Provider.LoadExtraDirectories = AppSettings.Installation.CurrentProfile.LoadInstalledBundles;
-        Provider.ReadNaniteData = AppSettings.Installation.CurrentProfile.LoadNaniteData;
         Provider.OnDemandOptions = HybridFileProvider.CreateOnDemandOptions(CacheFolder, AppSettings.Application.EpicAuth?.Token, TimeSpan.FromSeconds(AppSettings.Developer.RequestTimeoutSeconds));
 
         Provider.VfsMounted += (sender, _) =>
@@ -351,7 +345,7 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
             var tocPath = await GetTocPath(AppSettings.Installation.CurrentProfile.FortniteVersion);
             if (string.IsNullOrEmpty(tocPath)) return;
 
-            await Provider.LoadTextureStreamingAsync(tocPath, CacheFolder);
+            await Provider.LoadTextureStreamingAsync(tocPath, CacheFolder, Api.DownloadFileAsync);
         }
         catch (Exception e)
         {
@@ -363,17 +357,13 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
     [LoadingStage("Submitting Keys", stage: 6, weight: 20)]
     private async Task LoadKeys()
     {
-        await Provider.LoadKeysAsync(
-            AppSettings.Installation.CurrentProfile.FortniteVersion,
-            _resolvedVersion?.Keys,
-            AppSettings.Installation.CurrentProfile.MainKey.KeyString,
-            AppSettings.Installation.CurrentProfile.ExtraKeys.Select(key => key.KeyString));
+        await Provider.LoadKeysAsync(_resolvedVersion?.Keys);
     }
     
     [LoadingStage("Loading Virtual Paths", stage: 7, weight: 15)]
     private async Task LoadVirtualPaths()
     {
-        if (!Provider.LoadVirtualPathsAndCulture(AppSettings.Installation.CurrentProfile.GameLanguage))
+        if (!Provider.LoadVirtualPathsAndCulture())
         {
             Info.Message("Internationalization", $"Failed to load language \"{AppSettings.Installation.CurrentProfile.GameLanguage.Description}\"");
         }
@@ -382,11 +372,7 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
     [LoadingStage("Loading Mappings", stage: 8, weight: 1)]
     private async Task LoadMappings()
     {
-        await Provider.LoadMappingsAsync(
-            AppSettings.Installation.CurrentProfile.FortniteVersion,
-            _resolvedVersion?.Mappings,
-            AppSettings.Installation.CurrentProfile.UseMappingsFile ? AppSettings.Installation.CurrentProfile.MappingsFile : null,
-            App.DataFolder);
+        await Provider.LoadMappingsAsync(_resolvedVersion?.Mappings, App.DataFolder, Api.DownloadFileAsync);
     }
     
     [LoadingStage("Loading Required Assets", stage: 9, weight: 5)]
@@ -425,7 +411,7 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
         {
             case EFortniteVersion.LatestInstalled:
             {
-                return await HybridFileProvider.GetInstalledTocPathAsync(AppSettings.Installation.CurrentProfile.ArchiveDirectory);
+                return await Provider.GetInstalledTocPathAsync();
             }
             case EFortniteVersion.LatestOnDemand:
             {
@@ -528,7 +514,7 @@ public partial class CUE4ParseService : ObservableObject, IService, IResettable
             return (icon, displayName, exportType);
         }
 
-        displayName = obj.GetDisplayName();
+        displayName = obj.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text;
 
         if (obj.GetEditorIconBitmap() is { } editorIcon)
             return (editorIcon, displayName, exportType);

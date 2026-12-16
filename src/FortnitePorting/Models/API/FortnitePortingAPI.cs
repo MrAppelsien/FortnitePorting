@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using CUE4Parse.Utils;
-using FortnitePorting.Exporting;
 using FortnitePorting.Models.API.Base;
 using FortnitePorting.Models.API.Requests;
 using FortnitePorting.Models.API.Responses;
@@ -15,7 +14,7 @@ namespace FortnitePorting.Models.API;
 
 public class FortnitePortingAPI(RestClient client) : APIBase(client)
 {
-    protected override string BaseURL => ApiClient.FORTNITE_PORTING_URL;
+    protected override string BaseURL => "https://api.fortniteporting.app/v2";
 
     // Content
     public async Task<NewsResponse> News() => await ExecuteAsync<NewsResponse>("content/news");
@@ -27,6 +26,9 @@ public class FortnitePortingAPI(RestClient client) : APIBase(client)
     public async Task<GalleryResponse> Gallery() => await ExecuteAsync<GalleryResponse>("content/gallery");
     
     // Fortnite
+    public async Task<FortniteVersionResponse?> FortniteVersion(string version = "latest")
+        => await ExecuteAsync<FortniteVersionResponse>($"fortnite/versions/{version}");
+
     public async Task<ManifestsResponse?> Manifests() => await ExecuteAsync<ManifestsResponse>("fortnite/manifests");
     
     // Auth

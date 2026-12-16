@@ -16,6 +16,13 @@ public class ExportSettings
     public ESoundFormat SoundFormat { get; set; } = ESoundFormat.WAV;
     public bool OpenFoldersOnExport { get; set; } = false;
 
+    public ExportSettings ForPlugin()
+    {
+        MeshFormat = EMeshFormat.UEFormat;
+        MeshQuality = EMeshQuality.All;
+        return this;
+    }
+
     public ExportOptions CreateExportOptions(bool includeDisabledMeshSections = false)
     {
         return new ExportOptions(

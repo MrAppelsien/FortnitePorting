@@ -9,11 +9,9 @@ using CUE4Parse.GameTypes.FN.Enums;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Assets.Objects;
-using CUE4Parse.UE4.Objects.Core.i18N;
 using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.Utils;
-using DynamicData;
 using FortnitePorting.Exporting.Styles;
 using FortnitePorting.Extensions;
 using SkiaSharp;
@@ -38,29 +36,19 @@ public partial class AssetStyleInfo : ObservableObject
     
     [ObservableProperty] private bool _requiredSelection = true;
     
-    public AssetStyleInfo(string channelName, FStructFallback[] styles, Bitmap fallbackPreviewImage, bool addDefault = false)
+    public AssetStyleInfo(CosmeticChannel channel, Bitmap fallbackPreviewImage)
     {
-        ChannelName = channelName;
-        if (addDefault)
-        {
-            var noneIcon = UEParse.Provider.LoadPackageObject<UTexture2D>("/Game/UI/Foundation/Textures/Icons/Locker/T_Ui_Elastic_NoColor");
-            StyleDatas.Add(new AssetStyleData(CosmeticVariants.UNIVERSAL_STYLE, new FStructFallback(), noneIcon.Decode()!.ToWriteableBitmap()));
-        }
+        ChannelName = channel.Name.ToLower().TitleCase();
 
-        foreach (var style in styles)
+        foreach (var style in channel.Styles)
         {
-            if (!CosmeticVariants.IsShown(style)) continue;
-
-            // TODO: If addDefault and variantNameText = "", use RequiredCondition value as name?
-            
-            var previewBitmap = fallbackPreviewImage;
-            if (style.TryGetValue(out UTexture2D previewTexture, "PreviewImage"))
+            StyleDatas.Add(style switch
             {
-                previewBitmap = previewTexture.Decode()!.ToWriteableBitmap();
-            }
-            // TODO: Add color-based icons for color styles?
-
-            StyleDatas.Add(new AssetStyleData(style, previewBitmap));
+                CosmeticColorStyle color => new AssetColorStyleData(color.Name, color.StyleData, color.ColorData, CreateColorDisplayImage(color.Color).ToWriteableBitmap(), color.IsParamSet),
+                CosmeticUniversalStyle => new AssetStyleData(style.Name, style.StyleData, UEParse.Provider.LoadPackageObject<UTexture2D>("/Game/UI/Foundation/Textures/Icons/Locker/T_Ui_Elastic_NoColor").Decode()!.ToWriteableBitmap()),
+                // TODO: Add color-based icons for color styles?
+                _ => new AssetStyleData(style.StyleData, style.StyleData.TryGetValue(out UTexture2D previewTexture, "PreviewImage") ? previewTexture.Decode()!.ToWriteableBitmap() : fallbackPreviewImage)
+            });
         }
 
         SelectedStyleIndex = 0;
@@ -92,60 +80,6 @@ public partial class AssetStyleInfo : ObservableObject
         }
 
         SelectedStyleIndex = 0;
-    }
-    
-    public AssetStyleInfo(string channelName, UObject colorVariant, bool isParamSet = false)
-    {
-        ChannelName = channelName;
-
-        StyleDatas.AddRange(isParamSet ? ParseParamSetStyles(colorVariant) : ParseColorSwatchStyles(colorVariant));
-
-        SelectedStyleIndex = 0;
-    }
-    
-    private List<AssetColorStyleData> ParseColorSwatchStyles(UObject colorVariant)
-    {
-        List<AssetColorStyleData> colorStyles = [];
-        if (!colorVariant.TryGetValue(out FStructFallback inlineVar, "InlineVariant")
-            || !inlineVar.TryGetValue(out FStructFallback richColorVar, "RichColorVar")
-            || !richColorVar.TryGetValue(out FSoftObjectPath swatchPath, "ColorSwatchForChoices")
-            || !swatchPath.TryLoad(out UObject colorSwatch)
-            || !colorSwatch.TryGetValue(out FStructFallback[] colorPairs, "ColorPairs"))
-            return colorStyles;
-        
-        foreach (var color in colorPairs)
-        {
-            var colorValue = color.GetOrDefault<FLinearColor>("ColorValue");
-            var colorName = color.GetOrDefault("ColorName", new FName(colorValue.Hex));
-            var displayIcon = CreateColorDisplayImage(colorValue);
-            
-            colorStyles.Add(new AssetColorStyleData(colorName.PlainText, richColorVar, color, displayIcon.ToWriteableBitmap()));
-        }
-
-        return colorStyles;
-    }
-    
-    private List<AssetColorStyleData> ParseParamSetStyles(UObject colorVariant)
-    {
-        List<AssetColorStyleData> colorStyles = [];
-        if (!colorVariant.TryGetValue(out FStructFallback inlineVar, "InlineVariant")
-            || !inlineVar.TryGetValue(out UObject paramSet, "MaterialParameterSetChoices")
-            || !paramSet.TryGetValue(out FStructFallback[] choices, "Choices"))
-            return colorStyles;
-        
-        foreach (var color in choices)
-        {
-            if (!color.TryGetValue(out FInstancedStruct uiStruct, "UITileDisplayData")
-                || !uiStruct.NonConstStruct.TryGetValue(out FLinearColor colorValue, "Color"))
-                continue;
-            
-            var colorName = color.GetOrDefault("DisplayName", new FText(colorValue.Hex));
-            var displayIcon = CreateColorDisplayImage(colorValue);
-            
-            colorStyles.Add(new AssetColorStyleData(colorName.Text, inlineVar, color, displayIcon.ToWriteableBitmap(), true));
-        }
-
-        return colorStyles;
     }
     
     public AssetStyleInfo(string channelName, IEnumerable<BaseStyleData> styles, bool multiSelect = false)

@@ -2,11 +2,11 @@ using FortnitePorting.Models.API.Responses;
 using Newtonsoft.Json;
 using Serilog;
 
-namespace FortnitePorting.Exporting;
+namespace FortnitePorting.Cli;
 
 public static class ApiClient
 {
-    public const string FORTNITE_PORTING_URL = "https://api.fortniteporting.app/v2";
+    private const string FORTNITE_PORTING_URL = "https://api.fortniteporting.app/v2";
     private const string EPIC_TOKEN_URL = "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/token";
     private const string EPIC_BASIC_TOKEN = "basic ZWM2ODRiOGM2ODdmNDc5ZmFkZWEzY2IyYWQ4M2Y1YzY6ZTFmMzFjMjExZjI4NDEzMTg2MjYyZDM3YTEzZmM4NGQ=";
 
