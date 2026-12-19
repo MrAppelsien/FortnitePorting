@@ -1,6 +1,6 @@
 # FortnitePorting.Cli
 
-`FortnitePorting.Cli` lists and exports Fortnite Porting's outfits without the GUI, from scripts or as an MCP server for AI assistants. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. It supports Latest (Installed) and Custom installations, not On-Demand ones.
+`FortnitePorting.Cli` lists and exports Fortnite Porting's outfits without the GUI, from scripts or as an MCP server for AI assistants. It can also list weapons and dump any game asset or data table row as JSON, e.g. to read a weapon's stats. It uses the installation and export settings set up in Fortnite Porting, so set those up in the app first. It supports Latest (Installed) and Custom installations, not On-Demand ones.
 
 Download it from this fork's [releases](https://github.com/svaningelgem/FortnitePorting/releases). `FortnitePorting.Cli.exe` needs the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `FortnitePorting.Cli.SelfContained.exe` brings its own.
 
@@ -10,13 +10,18 @@ Download it from this fork's [releases](https://github.com/svaningelgem/Fortnite
 FortnitePorting.Cli list outfits --search korra
 FortnitePorting.Cli export Character_PlantStand --style Progressive=Stage2 --to Blender
 FortnitePorting.Cli export Character_PlantStand --json korra.json
+FortnitePorting.Cli list weapons --search "stampede"
+FortnitePorting.Cli find ArmoryWeaponStats
+FortnitePorting.Cli dump /TurtlePecanWeaponGameplay/DataTables/TurtlePecanRangedWeapons_B --row SMG_TurtlePecan_HammerDown_SR_Ore_T03
 ```
 
 `list outfits` prints each outfit's id, name and styles as `Channel=Style`. `export` exports one outfit per run to `Blender`, `Unreal` or `AssetsFolder`, with the styles given; as in the app, a channel left out gets its first style, or all of them for `AssetsFolder`. `--json` writes the data the plugin would get to a file instead.
 
+`list weapons` prints each weapon's path, name and stats row (`DataTable:Row`), tab-separated; `--search` matches the id or the name. `find` prints the game file paths that contain a text (at most 200, `--limit` changes that). `dump` prints an asset's exports as JSON, or with `--row` one row of a data table, such as the stats row `list weapons` names. It takes a path as `find` prints it or an object path.
+
 ## MCP Server
 
-`FortnitePorting.Cli` is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude Code, Codex, Gemini CLI or opencode can look up outfits and export them for you, e.g. "export Korra's second progressive style to Blender".
+`FortnitePorting.Cli` is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude Code, Codex, Gemini CLI or opencode can look up outfits and export them for you, e.g. "export Korra's second progressive style to Blender", or read game data such as a weapon's damage and recoil.
 
 Start it and leave its window open:
 
@@ -43,12 +48,15 @@ With `--stdio`, `mcp` talks over stdin and stdout instead, so the assistant star
 }
 ```
 
-`--settings <file>` uses another settings file and `--verbose` logs more, in both modes. The server offers two tools:
+`--settings <file>` uses another settings file and `--verbose` logs more, in both modes. The server offers these tools:
 
 | Tool | Arguments | Does |
 | --- | --- | --- |
 | `list_outfits` | `search` (optional) | Lists each outfit's id, name and styles as `Channel=Style` |
 | `export_outfit` | `id`; `styles` (optional, e.g. `["Progressive=Stage2"]`); `to`: `Blender` (default), `Unreal` or `AssetsFolder` | Exports the outfit and says where it went |
+| `list_weapons` | `search` (optional) | Lists each weapon's path, name and stats row (`DataTable:Row`) |
+| `find_assets` | `search`; `limit` (optional, default 200) | Lists the game file paths that contain the text |
+| `dump_asset` | `path`; `row` (optional) | Returns an asset's exports, or one data table row, as JSON |
 
 Exports run one at a time. To export to Blender or Unreal, it must be running with the Fortnite Porting plugin.
 
