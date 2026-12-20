@@ -33,6 +33,34 @@ internal static class Program
                 Console.WriteLine(line);
         }));
 
+        var weaponSearchOption = new Option<string?>("--search") { Description = Weapons.SEARCH_DESCRIPTION };
+        var weaponsCommand = new Command("weapons", Weapons.LIST_DESCRIPTION) { weaponSearchOption };
+        weaponsCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
+        {
+            using var files = await GameFiles.LoadAsync(CliSettings.Load(result.GetValue(settingsOption)!));
+            foreach (var line in await Weapons.ListAsync(files, result.GetValue(weaponSearchOption), cancellationToken))
+                Console.WriteLine(line);
+        }));
+
+        var findSearchArgument = new Argument<string>("search") { Description = Assets.SEARCH_DESCRIPTION };
+        var limitOption = new Option<int>("--limit") { Description = Assets.LIMIT_DESCRIPTION, DefaultValueFactory = _ => Assets.DefaultLimit };
+        var findCommand = new Command("find", Assets.FIND_DESCRIPTION) { findSearchArgument, limitOption };
+        findCommand.SetAction((result, _) => Run(result.GetValue(verboseOption), async () =>
+        {
+            using var files = await GameFiles.LoadAsync(CliSettings.Load(result.GetValue(settingsOption)!));
+            foreach (var path in Assets.Find(files, result.GetValue(findSearchArgument)!, result.GetValue(limitOption)))
+                Console.WriteLine(path);
+        }));
+
+        var pathArgument = new Argument<string>("path") { Description = Assets.PATH_DESCRIPTION };
+        var rowOption = new Option<string?>("--row") { Description = Assets.ROW_DESCRIPTION };
+        var dumpCommand = new Command("dump", Assets.DUMP_DESCRIPTION) { pathArgument, rowOption };
+        dumpCommand.SetAction((result, _) => Run(result.GetValue(verboseOption), async () =>
+        {
+            using var files = await GameFiles.LoadAsync(CliSettings.Load(result.GetValue(settingsOption)!));
+            Console.WriteLine(await Assets.DumpAsync(files, result.GetValue(pathArgument)!, result.GetValue(rowOption)));
+        }));
+
         var idArgument = new Argument<string>("id") { Description = Outfits.ID_DESCRIPTION };
         var styleOption = new Option<string[]>("--style") { Description = Outfits.STYLES_DESCRIPTION };
         var targetOption = new Option<ExportTarget>("--to") { Description = Outfits.TARGET_DESCRIPTION, DefaultValueFactory = _ => ExportTarget.Blender };
@@ -56,7 +84,9 @@ internal static class Program
         {
             settingsOption,
             verboseOption,
-            new Command("list", "List assets") { outfitsCommand },
+            new Command("list", "List assets") { outfitsCommand, weaponsCommand },
+            findCommand,
+            dumpCommand,
             exportCommand,
             mcpCommand
         };

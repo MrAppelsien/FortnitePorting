@@ -114,6 +114,6 @@ public static class Outfits
         return $"Sent {asset.Name} to {location}";
     }
 
-    private static string DisplayName(UObject asset) =>
+    internal static string DisplayName(UObject asset) =>
         asset.GetAnyOrDefault<FText?>("DisplayName", "ItemName")?.Text is { Length: > 0 } name ? name : asset.Name;
 }

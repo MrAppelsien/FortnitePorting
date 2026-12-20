@@ -43,7 +43,19 @@ internal static class Mcp
                             exporting.Release();
                         }
                     }),
-                    new McpServerToolCreateOptions { Name = "export_outfit", Description = "Export one outfit to Blender or Unreal running the Fortnite Porting plugin, or to the assets folder" })
+                    new McpServerToolCreateOptions { Name = "export_outfit", Description = "Export one outfit to Blender or Unreal running the Fortnite Porting plugin, or to the assets folder" }),
+                McpServerTool.Create(
+                    ([Description(Weapons.SEARCH_DESCRIPTION)] string? search = null, CancellationToken cancellationToken = default) =>
+                        Report(async () => string.Join('\n', await Weapons.ListAsync(await files.Value, search, cancellationToken))),
+                    new McpServerToolCreateOptions { Name = "list_weapons", Description = Weapons.LIST_DESCRIPTION, ReadOnly = true }),
+                McpServerTool.Create(
+                    ([Description(Assets.SEARCH_DESCRIPTION)] string search, [Description(Assets.LIMIT_DESCRIPTION)] int limit = Assets.DefaultLimit) =>
+                        Report(async () => string.Join('\n', Assets.Find(await files.Value, search, limit))),
+                    new McpServerToolCreateOptions { Name = "find_assets", Description = Assets.FIND_DESCRIPTION, ReadOnly = true }),
+                McpServerTool.Create(
+                    ([Description(Assets.PATH_DESCRIPTION)] string path, [Description(Assets.ROW_DESCRIPTION)] string? row = null) =>
+                        Report(async () => await Assets.DumpAsync(await files.Value, path, row)),
+                    new McpServerToolCreateOptions { Name = "dump_asset", Description = Assets.DUMP_DESCRIPTION, ReadOnly = true })
             ]
         };
 
