@@ -9,9 +9,9 @@ public static class Assets
     public const string FIND_DESCRIPTION = "Game file paths that contain the search text, e.g. WID_Shotgun or GameFeatures/TreelightChain";
     public const string SEARCH_DESCRIPTION = "Text the path must contain (case-insensitive)";
     public const string LIMIT_DESCRIPTION = "At most this many paths";
-    public const string DUMP_DESCRIPTION = "An asset's exports, or one row of a data table, as JSON";
+    public const string DUMP_DESCRIPTION = "An asset's exports, or one row of a data table or curve table, as JSON";
     public const string PATH_DESCRIPTION = "The asset's path, as find returns it or as an object path, e.g. /FlipperGameplay/Items/Weapons/CorePistol/WID_Pistol_CorePistol_Athena_SR";
-    public const string ROW_DESCRIPTION = "Only this row, for a data table";
+    public const string ROW_DESCRIPTION = "Only this row, for a data table or curve table";
     public const int DefaultLimit = 200;
 
     public static List<string> Find(GameFiles files, string search, int limit) =>
@@ -29,8 +29,11 @@ public static class Assets
         if (row is null)
             return JsonConvert.SerializeObject(exports, Formatting.Indented);
 
-        var table = exports.OfType<UDataTable>().FirstOrDefault() ?? throw new ArgumentException($"{path} is not a data table");
-        var match = table.RowMap.FirstOrDefault(pair => pair.Key.Text.Equals(row, StringComparison.OrdinalIgnoreCase));
+        // Curve tables hold values that weapon mechanics read, e.g. a gameplay effect's magnitude.
+        var rows = exports.OfType<UDataTable>().FirstOrDefault()?.RowMap
+                   ?? exports.OfType<UCurveTable>().FirstOrDefault()?.RowMap
+                   ?? throw new ArgumentException($"{path} is not a data table or curve table");
+        var match = rows.FirstOrDefault(pair => pair.Key.Text.Equals(row, StringComparison.OrdinalIgnoreCase));
         if (match.Value is null)
             throw new ArgumentException($"{path} has no row {row}");
 
